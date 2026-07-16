@@ -210,6 +210,10 @@ as part of the normal pipeline run.
 
 - Unit tests
 - Support single-end read samples
+- Handle UMIs
+- Handle technical replicates
 - Handle custom study design (e.g., paired samples)
+- Shrink L2FCs reported by DESeq2
+- Add transcription factor analysis? (DoRothEA)
 - Autogenerate exploratory plots
 - Pipeline integration test
