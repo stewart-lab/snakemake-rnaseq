@@ -103,7 +103,7 @@ VERSION_ENVS = [
 
 # ********** Quarto reports **********
 QMD_FILES = glob(os.path.join(REPORTS_DIR, "**", "*.qmd"), recursive=True) if REPORTS_DIR else []
-QUARTO_HTML_FILES = [STEP_QUARTO_DIR + os.path.basename(os.path.dirname(f)) + "/" + os.path.splitext(os.path.basename(f))[0] + ".html" for f in QMD_FILES]
+QUARTO_HTML_FILES = [STEP_QUARTO_DIR + os.path.splitext(os.path.basename(qmd))[0] + ".html" for qmd in QMD_FILES]
 
 # ********** helper functions to get R1/R2 FASTQ files **********
 def get_r1(wildcards):
@@ -990,14 +990,16 @@ rule prose:
 ############# Last step: Re-generate user-defined Quarto reports #############
 rule render_quarto:
     input:
-        qmd_path=REPORTS_DIR + "{dir_name}/{qmd_name}.qmd",
+        qmd_path=REPORTS_DIR + "{qmd_name}.qmd",
         methods=STEP_PROSE_DIR + "methods.md", # not used; runs Quarto as the last step
     output:
-        STEP_QUARTO_DIR + "{dir_name}/{qmd_name}.html",
+        STEP_QUARTO_DIR + "{qmd_name}.html",
+    threads:
+        CORES
     conda:
         "envs/quarto.yml"
     log:
-        LOGS + Path(STEP_QUARTO_DIR).name + "/{dir_name}/{qmd_name}.log",
+        LOGS + Path(STEP_QUARTO_DIR).name + "/{qmd_name}.log",
     shell:
         # Quarto writes the rendered HTML next to the source .qmd; move it into
         # the results reports dir so it matches the declared output. (Quarto's
@@ -1005,6 +1007,5 @@ rule render_quarto:
         # pointed straight at an arbitrary results path.)
         """
         quarto render {input.qmd_path} -M embed-resources:true &> {log}
-        mkdir -p "$(dirname {output})"
         mv "$(dirname {input.qmd_path})/{wildcards.qmd_name}.html" "{output}"
         """
