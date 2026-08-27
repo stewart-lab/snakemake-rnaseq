@@ -16,6 +16,8 @@ def main():
     p.add_argument("--min-samples", required=True)
     p.add_argument("--fasta", required=True)
     p.add_argument("--gtf", required=True)
+    p.add_argument("--design-formula", default="~ condition",
+                   help="the DESeq2 design formula the pipeline was run with")
     p.add_argument("--strandedness-samplesheet", required=True,
                    help="samples.csv with the strandedness column populated "
                         "(003_strandedness/samples.csv)")
@@ -30,7 +32,7 @@ def main():
     final, inferred = read_strandedness(args.strandedness_samplesheet, args.samples)
     strand_clause = strandedness_clause(final, inferred)
     paragraph = render_paragraph(dropped_samples_by_reason, args.min_count, args.min_samples,
-                                 args.fasta, args.gtf, strand_clause)
+                                 args.fasta, args.gtf, strand_clause, args.design_formula)
     references = render_references()
 
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
@@ -159,7 +161,7 @@ def strandedness_clause(final: dict, inferred: dict):
     return f"using per-sample library strandedness ({', '.join(parts)}){provenance}"
 
 
-def render_paragraph(dropped_samples_by_reason: dict, min_count: int, min_samples: int, fasta: str, gtf: str, strand_clause: str = ""):
+def render_paragraph(dropped_samples_by_reason: dict, min_count: int, min_samples: int, fasta: str, gtf: str, strand_clause: str = "", design_formula: str = "~ condition"):
     sentences = [
         _fastp(),
         _fastqc(),
@@ -170,7 +172,7 @@ def render_paragraph(dropped_samples_by_reason: dict, min_count: int, min_sample
         _tximport(),
         _drop_samples(dropped_samples_by_reason),
         _low_count_filter(min_count, min_samples),
-        _deseq2(),
+        _deseq2(design_formula),
         _gene_symbol_mapping(),
         _gsva_limma(),
         _gsea(),
@@ -242,8 +244,9 @@ def _drop_samples(dropped_samples_by_reason: dict):
 def _low_count_filter(min_count: int, min_samples: int):
     return f"Genes that did not have at least {min_count} counts in {min_samples} samples were removed."
 
-def _deseq2():
-    return f"Pairwise differential expression analysis was performed with DESeq2 (v{version('deseq2')}), fitting a negative-binomial generalized linear model with a ~condition design and testing each contrast with the Wald test."
+def _deseq2(design_formula="~ condition"):
+    formula = re.sub(r"\s+", " ", design_formula.strip())
+    return f"Pairwise differential expression analysis was performed with DESeq2 (v{version('deseq2')}), fitting a negative-binomial generalized linear model with a {formula} design and testing each contrast with the Wald test."
 
 def _gene_symbol_mapping():
     return "Gene identifiers were mapped to gene symbols using the gene_name attributes in the GTF annotation."

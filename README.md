@@ -96,6 +96,7 @@ All inputs specified in the config YAML file (see
 |-----|---------|
 | `samples` | Path to the sample sheet CSV |
 | `design` | Path to the design CSV |
+| `design_formula` | DESeq2 design formula (optional; defaults to `~ condition`) |
 | `contrasts` | Path to the contrasts CSV |
 | `gene_sets` | Path to the gene-sets CSV (lists GMT files) |
 | `exclude` | Path to the exclusions CSV (optional) |
@@ -139,13 +140,60 @@ KO_rep1,../reads/KO_rep1_R1.fastq.gz,../reads/KO_rep1_R2.fastq.gz,
 
 ### Design — [`example/design.csv`](example/design.csv)
 
-Maps each sample to a condition (used as the DESeq2 design `~ condition`).
+Maps each sample to a condition.
 
 ```csv
 sample,condition
 WT_rep1,WT
 KO_rep1,KO
 ```
+
+Add a column for every other variable your design needs — subject, batch, sex,
+timepoint — and name them in `design_formula` (below).
+
+```csv
+sample,subject,condition
+P1_pre,P1,pre
+P1_post,P1,post
+P2_pre,P2,pre
+P2_post,P2,post
+```
+
+### Design formula — `design_formula` (optional)
+
+The formula DESeq2 fits. Defaults to `~ condition`, so an existing config that
+omits the key keeps behaving exactly as before.
+
+```yaml
+design_formula: "~ subject + condition"
+```
+
+| Formula | Use |
+|---------|-----|
+| `~ condition` | one factor (the default) |
+| `~ subject + condition` | within-subject (paired) design: each subject is their own control |
+| `~ batch + condition` | control for a batch effect |
+| `~ sex + condition + sex:condition` | interaction terms |
+
+Rules, all checked before the pipeline starts so a typo fails immediately rather
+than several hours in:
+
+- **Every variable in the formula must be a column in the design CSV.** Writing
+  `~ subject + condition` without a `subject` column is an error that names the
+  missing column and lists the ones the design CSV does have.
+- **The formula must include `condition`.** The contrasts CSV names `condition`
+  levels to compare, and each contrast is tested on the `condition` coefficients.
+- **All design variables are treated as categorical factors**, so a numeric
+  subject or batch ID is read as a group label, not a continuous covariate.
+  A variable with only one value across the samples being analyzed is an error.
+- Put `condition` last, as DESeq2 recommends.
+
+The formula affects the DESeq2 step only (step 12) — the count matrix, QC, PCA
+and clustermaps are unchanged. Note that samples removed by
+[`exclude.csv`](#exclusions--exampleexcludecsv-optional) are dropped before
+DESeq2 runs, so dropping one member of a pair leaves its partner with a
+subject level of its own; DESeq2 will report a rank-deficient model matrix if
+that leaves the design unidentifiable.
 
 ### Contrasts — [`example/contrasts.csv`](example/contrasts.csv)
 
@@ -212,7 +260,6 @@ as part of the normal pipeline run.
 - Support single-end read samples
 - Handle UMIs
 - Handle technical replicates
-- Handle custom study design (e.g., paired samples)
 - Shrink L2FCs reported by DESeq2
 - Add transcription factor analysis? (DoRothEA)
 - Autogenerate exploratory plots
