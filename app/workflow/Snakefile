@@ -19,6 +19,14 @@ EXCLUDE_CSV_PATH =     os.path.normpath(os.path.join(CONFIG_DIR, config["exclude
 GENE_SETS_CSV_PATH =   os.path.normpath(os.path.join(CONFIG_DIR, config["gene_sets"]))
 CORES =                config["cores"]
 
+# DESeq2 design formula (config key `design_formula`, default "~ condition").
+# Validated below against the design CSV header so a typo or a missing column
+# fails before any pipeline step runs.
+sys.path.insert(0, os.path.join(workflow.basedir, "scripts"))
+from design_formula import DEFAULT_DESIGN_FORMULA, validate_design_formula
+
+DESIGN_FORMULA = config.get("design_formula") or DEFAULT_DESIGN_FORMULA
+
 # these are printed to stderr, not stdout, because creating the rulegraph/DAG .png
 # uses output from stdout, and these print statements create problems
 print("\n\n", file=sys.stderr)
@@ -29,6 +37,7 @@ print(f"  Reports dir:     {REPORTS_DIR}", file=sys.stderr)
 print(f"  Genome dir:      {GENOME_DIR}", file=sys.stderr)
 print(f"  Samplesheet:     {SAMPLESHEET_CSV_PATH}", file=sys.stderr)
 print(f"  Design matrix:   {DESIGN_CSV_PATH}", file=sys.stderr)
+print(f"  Design formula:  {DESIGN_FORMULA}", file=sys.stderr)
 print(f"  Contrast matrix: {CONTRASTS_CSV_PATH}", file=sys.stderr)
 print(f"  Exclude:         {EXCLUDE_CSV_PATH}", file=sys.stderr)
 print(f"  Gene sets:       {GENE_SETS_CSV_PATH}", file=sys.stderr)
@@ -61,6 +70,12 @@ STEP_PICARD_REFERENCE_DIR =  GENOME_DIR + "picard_reference/"
 # ********** read samples/contrasts **********
 samples_df = pd.read_csv(SAMPLESHEET_CSV_PATH).set_index("sample", drop=False)
 SAMPLES = samples_df["sample"].tolist()
+
+# ********** validate the design formula against the design CSV **********
+# Every variable in the formula must be a column of the design CSV, e.g. the
+# within-subject design "~ subject + condition" needs a `subject` column.
+design_df = pd.read_csv(DESIGN_CSV_PATH)
+validate_design_formula(DESIGN_FORMULA, design_df.columns.tolist())
 
 CONTRASTS = pd.read_csv(CONTRASTS_CSV_PATH)
 CONTRAST_NAMES = [
@@ -742,6 +757,7 @@ rule deseq2_differential_expression:
         size_factors=STEP_DESEQ2_DIR + "size_factors.csv",
     params:
         outdir=STEP_DESEQ2_DIR,
+        design_formula=DESIGN_FORMULA,
     conda:
         "envs/deseq2.yml"
     log:
@@ -752,6 +768,7 @@ rule deseq2_differential_expression:
             --counts {input.counts} \
             --design {input.design} \
             --contrasts {input.contrasts} \
+            --design-formula "{params.design_formula}" \
             --outdir {params.outdir} \
             &> {log}
         """
@@ -966,6 +983,7 @@ rule prose:
         min_samples=config["filter"]["min_samples"],
         fasta=GENOME_FASTA,
         gtf=GTF,
+        design_formula=DESIGN_FORMULA,
     log:
         LOGS + Path(STEP_PROSE_DIR).name + "/methods.log"
     shell:
@@ -977,6 +995,7 @@ rule prose:
             --min-samples {params.min_samples} \
             --fasta {params.fasta} \
             --gtf {params.gtf} \
+            --design-formula "{params.design_formula}" \
             --strandedness-samplesheet {input.strand_samplesheet} \
             --samples {input.input_samplesheet} \
             --out {output} \

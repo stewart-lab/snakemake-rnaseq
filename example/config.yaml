@@ -9,8 +9,19 @@
 samples: example/samples.csv
 
 # Experimental design: maps each sample to a condition.
-# Columns: sample, condition
+# Columns: sample, condition (plus any extra columns used by design_formula)
 design: example/design.csv
+
+# DESeq2 design formula. Optional; defaults to "~ condition".
+# Every variable named here must be a column in the design CSV above, and the
+# formula must include `condition` (contrasts are tested on its coefficients).
+# All design variables are treated as categorical factors.
+# Examples:
+#   "~ condition"             one factor (default)
+#   "~ subject + condition"   within-subject / paired design
+#   "~ batch + condition"     control for a batch effect
+# Put `condition` last, as DESeq2 recommends.
+design_formula: "~ condition"
 
 # Contrasts to test. Each row produces a "<treatment>_vs_<control>" result
 # in the DESeq2, gene-symbol, GSVA and GSEA steps.
